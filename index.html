@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kite Fight Sky</title>
+    <style>
+        :root {
+            --sky-top: #87d8ff;
+            --sky-mid: #61bdf2;
+            --sky-bottom: #d7f5ff;
+            --panel: rgba(10, 20, 34, 0.55);
+            --panel-border: rgba(255, 255, 255, 0.18);
+            --text: #f4fbff;
+            --accent: #ffe65c;
+            --danger: #ff6b6b;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, var(--sky-top), var(--sky-mid) 50%, var(--sky-bottom));
+            font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+            color: var(--text);
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(circle at 15% 15%, rgba(255,255,255,0.9) 0 18px, transparent 19px),
+                radial-gradient(circle at 75% 18%, rgba(255,255,255,0.78) 0 14px, transparent 15px),
+                radial-gradient(circle at 55% 12%, rgba(255,255,255,0.35) 0 9px, transparent 10px),
+                radial-gradient(circle at 88% 32%, rgba(255,255,255,0.25) 0 8px, transparent 9px);
+            opacity: 0.9;
+            pointer-events: none;
+        }
+
+        #game {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+
+        .hud {
+            position: fixed;
+            top: 18px;
+            left: 18px;
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .panel {
+            padding: 12px 14px;
+            border: 1px solid var(--panel-border);
+            border-radius: 16px;
+            background: var(--panel);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18);
+            min-width: 160px;
+        }
+
+        .title {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            margin: 0 0 6px;
+        }
+
+        .stat {
+            font-size: 14px;
+            line-height: 1.5;
+            margin: 0;
+            color: rgba(244, 251, 255, 0.92);
+        }
+
+        .tip {
+            position: fixed;
+            right: 18px;
+            top: 18px;
+            max-width: 320px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .left-controls {
+            position: fixed;
+            left: 18px;
+            bottom: 18px;
+            z-index: 10;
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .cut-button {
+            appearance: none;
+            border: 0;
+            border-radius: 999px;
+            padding: 14px 18px;
+            background: linear-gradient(135deg, #ffea61, #ff9b4a 55%, #ff5f6d);
+            color: #102036;
+            font: inherit;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.24);
+            cursor: pointer;
+            min-width: 132px;
+            text-align: center;
+        }
+
+        .cut-button:active {
+            transform: translateY(1px) scale(0.99);
+        }
+
+        .tip strong {
+            color: var(--accent);
+        }
+
+        .center-message {
+            position: fixed;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            z-index: 9;
+            pointer-events: none;
+            transition: opacity 400ms ease;
+        }
+
+        .message-card {
+            padding: 18px 22px;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 22px;
+            background: rgba(10, 16, 28, 0.75);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.25);
+            text-align: center;
+            max-width: min(520px, calc(100vw - 36px));
+            backdrop-filter: blur(12px);
+        }
+
+        .message-card h1 {
+            margin: 0 0 6px;
+            font-size: clamp(28px, 4vw, 48px);
+            letter-spacing: 0.5px;
+        }
+
+        .message-card p {
+            margin: 0;
+            color: rgba(244, 251, 255, 0.92);
+            line-height: 1.5;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        @media (max-width: 700px) {
+            .hud {
+                flex-direction: column;
+            }
+
+            .left-controls {
+                left: 14px;
+                bottom: 14px;
+            }
+
+            .tip {
+                position: fixed;
+                top: auto;
+                right: 18px;
+                bottom: 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="game"></canvas>
+
+    <div class="left-controls">
+        <button class="cut-button" id="cutButton" type="button">Cut Thread</button>
+    </div>
+
+    <div class="hud">
+        <div class="panel">
+            <p class="title">Kite Fight</p>
+            <p class="stat" id="score">Score: 0</p>
+            <p class="stat" id="enemies">Kites left: 0</p>
+            <p class="stat" id="status">Status: ready</p>
+        </div>
+    </div>
+
+    <div class="tip panel">
+        <p class="stat"><strong>Move:</strong> WASD, arrow keys, or mouse drag</p>
+        <p class="stat"><strong>Cut:</strong> Space, Click Canvas, or press the button</p>
+        <p class="stat"><strong>Goal:</strong> Slice the enemy strings before you get trapped</p>
+    </div>
+
+    <div class="center-message" id="overlay">
+        <div class="message-card">
+            <h1>Fly, dodge, cut</h1>
+            <p>Take control of your kite and slice the other strings out of the sky. Press Space to attack, or fly close and click to cut.</p>
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            const canvas = document.getElementById('game');
+            const ctx = canvas.getContext('2d');
+            const scoreEl = document.getElementById('score');
+            const enemiesEl = document.getElementById('enemies');
+            const statusEl = document.getElementById('status');
+            const overlay = document.getElementById('overlay');
+            const cutButton = document.getElementById('cutButton');
+
+            const DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+            let width = 0;
+            let height = 0;
+
+            const keys = new Set();
+            const pointer = {
+                x: 0,
+                y: 0,
+                active: false,
+                pressed: false,
+                moved: false
+            };
+
+            const world = {
+                score: 0,
+                gameOver: false,
+                messageTimer: 3.5, // Seconds until title overlay fades out
+                cutCooldown: 0,
+                wind: 0.25,
+                clouds: [],
+                particles: [],
+                streaks: []
+            };
+
+            const enemyColors = ['#42f5b6', '#ffd84d', '#6fe0ff', '#ff8c4f', '#ab7bff', '#ff5ea8'];
+            const enemies = [];
+            const totalEnemies = 7;
+
+            const player = createKite({
+                x: 0.22,
+                y: 0.65,
+                color: '#ff405e',
+                controlled: true,
+                name: 'You'
+            });
+
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = Math.floor(width * DPR);
+                canvas.height = Math.floor(height * DPR);
+                canvas.style.width = width + 'px';
+                canvas.style.height = height + 'px';
+                ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+                if (world.clouds.length === 0) {
+                    for (let i = 0; i < 8; i += 1) {
+                        world.clouds.push({
+                            x: Math.random() * width,
+                            y: 40 + Math.random() * (height * 0.45),
+                            scale: 0.7 + Math.random() * 1.25,
+                            speed: 0.08 + Math.random() * 0.14,
+                            drift: 0.3 + Math.random() * 0.8
+                        });
+                    }
+                }
+
+                if (enemies.length === 0) {
+                    for (let i = 0; i < totalEnemies; i += 1) {
+                        enemies.push(createKite({
+                            x: 0.45 + Math.random() * 0.45,
+                            y: 0.15 + Math.random() * 0.45,
+                            color: enemyColors[i % enemyColors.length],
+                            controlled: false,
+                            name: `Enemy ${i + 1}`,
+                            temperament: Math.random() < 0.5 ? 'aggressive' : 'lazy'
+                        }));
+                    }
+                }
+            }
+
+            function createKite(options) {
+                return {
+                    x: options.x * window.innerWidth,
+                    y: options.y * window.innerHeight,
+                    vx: 0,
+                    vy: 0,
+                    ax: 0,
+                    ay: 0,
+                    angle: -0.2 + Math.random() * 0.4,
+                    spin: (Math.random() - 0.5) * 0.03,
+                    stringLength: 220 + Math.random() * 150,
+                    stringPhase: Math.random() * Math.PI * 2,
+                    stringHealth: 100,
+                    color: options.color,
+                    controlled: options.controlled,
+                    name: options.name,
+                    temperament: options.temperament || 'lazy',
+                    cut: false,
+                    fallTime: 0,
+                    scale: options.controlled ? 1.08 : 0.85 + Math.random() * 0.25,
+                    tailWobble: Math.random() * Math.PI * 2,
+                    bob: 0,
+                    targetX: Math.random() * window.innerWidth,
+                    targetY: Math.random() * window.innerHeight * 0.5
+                };
+            }
+
+            function clamp(value, min, max) {
+                return Math.max(min, Math.min(max, value));
+            }
+
+            function distance(ax, ay, bx, by) {
+                return Math.hypot(ax - bx, ay - by);
+            }
+
+            function drawSky() {
+                const gradient = ctx.createLinearGradient(0, 0, 0, height);
+                gradient.addColorStop(0, '#95e0ff');
+                gradient.addColorStop(0.55, '#53b8ee');
+                gradient.addColorStop(1, '#d4f7ff');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, width, height);
+
+                ctx.fillStyle = 'rgba(255,255,255,0.1)';
+                for (let i = 0; i < 5; i += 1) {
+                    ctx.beginPath();
+                    ctx.ellipse(width * 0.15 + i * 170, height * 0.1 + i * 30, 180, 36, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function drawCloud(cloud, dt) {
+                cloud.x += cloud.speed * dt * 60;
+                if (cloud.x - 240 * cloud.scale > width) {
+                    cloud.x = -240 * cloud.scale;
+                    cloud.y = 40 + Math.random() * (height * 0.4);
+                }
+
+                ctx.save();
+                ctx.translate(cloud.x, cloud.y);
+                ctx.scale(cloud.scale, cloud.scale);
+                ctx.fillStyle = 'rgba(255,255,255,0.76)';
+                blob(-70, 0, 48);
+                blob(-20, -18, 62);
+                blob(28, -4, 42);
+                blob(72, 8, 34);
+                ctx.restore();
+            }
+
+            function blob(x, y, r) {
+                ctx.beginPath();
+                ctx.ellipse(x, y, r, r * 0.72, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            function drawKite(kite, time) {
+                const stringAnchor = { x: kite.x, y: kite.y + 5 };
+                drawString(kite, stringAnchor, time);
+
+                ctx.save();
+                ctx.translate(kite.x, kite.y);
+                ctx.rotate(kite.angle + Math.sin(time * 0.002 + kite.stringPhase) * 0.04);
+                ctx.scale(kite.scale, kite.scale);
+                
+                drawVectorKite(kite);
+
+                // Flash visual slashing line if player is actively hitting
+                if (kite.controlled && world.cutCooldown > 0) {
+                    ctx.strokeStyle = 'rgba(255, 230, 92, 0.9)';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(-50, 20);
+                    ctx.lineTo(50, -20);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+
+                if (!kite.controlled && !kite.cut) {
+                    drawNameTag(kite, -56, kite.name, kite.stringHealth);
+                }
+            }
+
+            function drawVectorKite(kite) {
+                const bodyGradient = ctx.createLinearGradient(-40, -55, 45, 58);
+                bodyGradient.addColorStop(0, kite.color);
+                bodyGradient.addColorStop(1, '#fff2a8');
+
+                ctx.fillStyle = bodyGradient;
+                ctx.beginPath();
+                ctx.moveTo(0, -55);
+                ctx.lineTo(35, 0);
+                ctx.lineTo(0, 55);
+                ctx.lineTo(-35, 0);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Structural frame spars (crossing ribs)
+                ctx.strokeStyle = 'rgba(18, 27, 45, 0.4)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-35, 0);
+                ctx.lineTo(35, 0);
+                ctx.moveTo(0, -55);
+                ctx.lineTo(0, 55);
+                ctx.stroke();
+
+                // Dynamic tail bowing ribbon
+                ctx.fillStyle = kite.controlled ? '#ff5b7b' : '#1f2d57';
+                ctx.beginPath();
+                ctx.arc(0, 58, 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            function drawString(kite, anchor, time) {
+                const length = kite.cut ? Math.max(20, kite.stringLength * (1 - Math.min(1, kite.fallTime))) : kite.stringLength;
+                const sway = Math.sin(time * 0.001 + kite.stringPhase) * 35;
+                const tailX = kite.x + sway;
+                const tailY = kite.y + length;
+
+                ctx.strokeStyle = kite.cut ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.75)';
+                ctx.lineWidth = kite.cut ? 1 : 1.5;
+                ctx.beginPath();
+                ctx.moveTo(anchor.x, anchor.y);
+                ctx.quadraticCurveTo((anchor.x + tailX) / 2 - sway * 0.4, anchor.y + length * 0.4, tailX, tailY);
+                ctx.stroke();
+            }
+
+            function drawNameTag(kite, yOffset, name, health) {
+                ctx.save();
+                ctx.globalAlpha = 0.9;
+                ctx.fillStyle = 'rgba(7, 17, 34, 0.65)';
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.lineWidth = 1;
+                const labelWidth = 90;
+                
+                ctx.beginPath();
+                roundRect(kite.x - labelWidth / 2, kite.y + yOffset, labelWidth, 24, 8);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#f9fdff';
+                ctx.font = 'bold 11px Segoe UI, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(name, kite.x, kite.y + yOffset + 14);
+
+                // Health Bar under label
+                ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                ctx.fillRect(kite.x - 35, kite.y + yOffset + 20, 70, 3);
+                ctx.fillStyle = health > 40 ? '#5bff9a' : '#ff7a7a';
+                ctx.fillRect(kite.x - 35, kite.y + yOffset + 20, 70 * (health / 100), 3);
+                ctx.restore();
+            }
+
+            function roundRect(x, y, w, h, r) {
+                ctx.moveTo(x + r, y);
+                ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r);
+                ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r);
+            }
+
+            function updatePlayer(dt, time) {
+                const accel = 0.8;
+                const friction = 0.88;
+                const maxSpeed = 9;
+
+                if (keys.has('ArrowLeft') || keys.has('a')) player.vx -= accel;
+                if (keys.has('ArrowRight') || keys.has('d')) player.vx += accel;
+                if (keys.has('ArrowUp') || keys.has('w')) player.vy -= accel;
+                if (keys.has('ArrowDown') || keys.has('s')) player.vy += accel;
+
+                if (pointer.active) {
+                    const dx = pointer.x - player.x;
+                    const dy = pointer.y - player.y;
+                    player.vx += dx * 0.015;
+                    player.vy += dy * 0.015;
+                }
+
+                player.vx *= friction;
+                player.vy *= friction;
+                player.vx = clamp(player.vx, -maxSpeed, maxSpeed);
+                player.vy = clamp(player.vy, -maxSpeed, maxSpeed);
+
+                player.x += player.vx;
+                player.y += player.vy;
+                
+                // Keep inside readable viewport window bounds
+                player.x = clamp(player.x, 50, width - 50);
+                player.y = clamp(player.y, 50, height - 80);
+                player.angle = player.vx * 0.025;
+            }
+
+            function updateEnemy(kite, dt, time) {
+                if (kite.cut) {
+                    kite.fallTime += dt;
+                    kite.vy += 0.15; // Gravity pull when disconnected
+                    kite.angle += 0.04;
+                    kite.x += kite.vx + Math.sin(time * 0.005) * 2;
+                    kite.y += kite.vy;
+                    return;
+                }
+
+                // AI Steering Logic
+                if (Math.random() < 0.02) {
+                    if (kite.temperament === 'aggressive') {
+                        kite.targetX = player.x + (Math.random() - 0.5) * 100;
+                        kite.targetY = player.y + (Math.random() - 0.5) * 100;
+                    } else {
+                        kite.targetX = Math.random() * width;
+                        kite.targetY = Math.random() * height * 0.55;
+                    }
+                }
+
+                const dx = kite.targetX - kite.x;
+                const dy = kite.targetY - kite.y;
+                const dist = Math.max(1, distance(kite.targetX, kite.targetY, kite.x, kite.y));
+
+                const speedFactor = kite.temperament === 'aggressive' ? 0.35 : 0.18;
+                kite.vx += (dx / dist) * speedFactor;
+                kite.vy += (dy / dist) * speedFactor;
+
+                kite.vx *= 0.94;
+                kite.vy *= 0.94;
+
+                kite.x += kite.vx;
+                kite.y += kite.vy;
+                kite.angle = kite.vx * 0.035;
+            }
+
+            function applyCutBurst(x, y) {
+                for (let i = 0; i < 15; i += 1) {
+                    world.particles.push({
+                        x,
+                        y,
+                        vx: (Math.random() - 0.5) * 8,
+                        vy: (Math.random() - 0.5) * 8,
+                        life: 0.5 + Math.random() * 0.4,
+                        color: i % 2 === 0 ? '#ffea61' : '#ffffff',
+                        size: 1.5 + Math.random() * 2.5
+                    });
+                }
+            }
+
+            function cutNearbyKites() {
+                if (world.cutCooldown > 0 || world.gameOver) return;
+
+                let cutSomething = false;
+
+                enemies.forEach((kite) => {
+                    if (kite.cut) return;
+                    const dist = distance(player.x, player.y, kite.x, kite.y);
+                    
+                    // Attack range window configuration
+                    if (dist < 135) {
+                        kite.stringHealth -= 35;
+                        kite.vx += (kite.x - player.x) * 0.4;
+                        kite.vy += (kite.y - player.y) * 0.4;
+                        world.score += 25;
+                        
+                        world.streaks.push({
+                            x1: player.x,
+                            y1: player.y,
+                            x2: kite.x,
+                            y2: kite.y,
+                            life: 0.2
+                        });
+                        
+                        applyCutBurst((player.x + kite.x) / 2, (player.y + kite.y) / 2);
+                        
+                        if (kite.stringHealth <= 0) {
+                            kite.cut = true;
+                            kite.vx = (Math.random() - 0.5) * 4;
+                            kite.vy = -2; // Pop slightly up on structural line failure snaps
+                        }
+                        cutSomething = true;
+                    }
+                });
+
+                if (cutSomething) {
+                    world.cutCooldown = 0.35; // Cooldown length timer
+                    statusEl.textContent = 'Status: Striking!';
+                }
+            }
+
+            function triggerCut(event) {
+                if (event) event.preventDefault();
+                cutNearbyKites();
+            }
+
+            function updateParticles(dt) {
+                for (let i = world.particles.length - 1; i >= 0; i -= 1) {
+                    const p = world.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= dt;
+                    if (p.life <= 0) world.particles.splice(i, 1);
+                }
+
+                for (let i = world.streaks.length - 1; i >= 0; i -= 1) {
+                    world.streaks[i].life -= dt;
+                    if (world.streaks[i].life <= 0) world.streaks.splice(i, 1);
+                }
+            }
+
+            function drawParticles() {
+                world.particles.forEach((p) => {
+                    ctx.save();
+                    ctx.globalAlpha = clamp(p.life, 0, 1);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                });
+
+                world.streaks.forEach((streak) => {
+                    ctx.save();
+                    ctx.globalAlpha = clamp(streak.life / 0.2, 0, 1);
+                    ctx.strokeStyle = 'rgba(255, 235, 90, 0.85)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(streak.x1, streak.y1);
+                    ctx.lineTo(streak.x2, streak.y2);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+            }
+
+            function updateHud() {
+                const remaining = enemies.filter((kite) => !kite.cut).length;
+                scoreEl.textContent = `Score: ${world.score}`;
+                enemiesEl.textContent = `Kites left: ${remaining}`;
+
+                if (remaining === 0 && !world.gameOver) {
+                    world.gameOver = true;
+                    statusEl.textContent = 'Status: Clean Sky!';
+                    overlay.querySelector('h1').textContent = 'Sky Cleared!';
+                    overlay.querySelector('p').textContent = `Fantastic flying! Final Score: ${world.score}. Refresh page to battle again.`;
+                    overlay.classList.remove('hidden');
+                }
+            }
+
+            let lastTime = 0;
+            function step(timestamp) {
+                if (!lastTime) lastTime = timestamp;
+                const dt = clamp((timestamp - lastTime) / 1000, 0, 0.1);
+                lastTime = timestamp;
+
+                if (world.messageTimer > 0) {
+                    world.messageTimer -= dt;
+                    if (world.messageTimer <= 0) {
+                        overlay.classList.add('hidden');
+                    }
+                }
+
+                if (world.cutCooldown > 0) {
+                    world.cutCooldown -= dt;
+                    if (world.cutCooldown <= 0) {
+                        statusEl.textContent = 'Status: ready';
+                    }
+                }
+
+                // Systems updates
+                updatePlayer(dt, timestamp);
+                enemies.forEach(enemy => updateEnemy(enemy, dt, timestamp));
+                updateParticles(dt);
+                updateHud();
+
+                // Clear and render operations
+                ctx.clearRect(0, 0, width, height);
+                drawSky();
+                world.clouds.forEach(cloud => drawCloud(cloud, dt));
+                
+                // Draw strings/kites
+                enemies.forEach(enemy => drawKite(enemy, timestamp));
+                drawKite(player, timestamp);
+                drawParticles();
+
+                requestAnimationFrame(step);
+            }
+
+            // Input Event Hookups
+            window.addEventListener('keydown', (e) => {
+                keys.add(e.key);
+                if (e.key === ' ') {
+                    e.preventDefault();
+                    triggerCut();
+                }
+            });
+            window.addEventListener('keyup', (e) => keys.delete(e.key));
+
+            function updatePointerPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                pointer.x = clientX - rect.left;
+                pointer.y = clientY - rect.top;
+            }
+
+            canvas.addEventListener('mousedown', (e) => {
+                pointer.active = true;
+                updatePointerPos(e);
+                triggerCut();
+            });
+            canvas.addEventListener('mousemove', updatePointerPos);
+            window.addEventListener('mouseup', () => pointer.active = false);
+
+            canvas.addEventListener('touchstart', (e) => {
+                pointer.active = true;
+                updatePointerPos(e);
+                triggerCut();
+            }, { passive: false });
+            canvas.addEventListener('touchmove', (e) => {
+                updatePointerPos(e);
+            }, { passive: false });
+            window.addEventListener('touchend', () => pointer.active = false);
+
+            cutButton.addEventListener('click', triggerCut);
+            window.addEventListener('resize', resize);
+
+            // Start loop execution
+            resize();
+            requestAnimationFrame(step);
+        })();
+    </script>
+</body>
+</html>
